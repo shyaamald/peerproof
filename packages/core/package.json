@@ -1,0 +1,26 @@
+{
+  "name": "@peerproof/core",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Core read-only compatibility checker, .d.ts breaking-API differ, and minimal bump planner for npm/TypeScript",
+  "type": "module",
+  "main": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.js"
+    }
+  },
+  "scripts": {
+    "build": "tsc -p tsconfig.json",
+    "typecheck": "tsc -p tsconfig.json --noEmit"
+  },
+  "dependencies": {
+    "semver": "^7.7.1",
+    "typescript": "^5.7.3"
+  },
+  "devDependencies": {
+    "@types/semver": "^7.5.8"
+  }
+}

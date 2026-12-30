@@ -1,0 +1,15 @@
+{
+  "name": "sample-app",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "engines": {
+    "node": ">=18.0.0"
+  },
+  "dependencies": {
+    "acme-core": "^1.4.0",
+    "acme-react": "^1.2.0",
+    "acme-theme": "^1.0.0",
+    "acme-utils": "^1.0.0"
+  }
+}

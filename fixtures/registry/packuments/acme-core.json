@@ -1,0 +1,56 @@
+{
+  "name": "acme-core",
+  "dist-tags": {
+    "latest": "3.0.0",
+    "v1": "1.5.0",
+    "v2": "2.0.0"
+  },
+  "versions": {
+    "1.4.0": {
+      "name": "acme-core",
+      "version": "1.4.0",
+      "engines": {
+        "node": ">=18.0.0"
+      },
+      "dist": {
+        "tarball": "https://registry.npmjs.org/acme-core/-/acme-core-1.4.0.tgz"
+      }
+    },
+    "1.5.0": {
+      "name": "acme-core",
+      "version": "1.5.0",
+      "engines": {
+        "node": ">=18.0.0"
+      },
+      "dist": {
+        "tarball": "https://registry.npmjs.org/acme-core/-/acme-core-1.5.0.tgz"
+      }
+    },
+    "2.0.0": {
+      "name": "acme-core",
+      "version": "2.0.0",
+      "engines": {
+        "node": ">=18.0.0"
+      },
+      "peerDependencies": {
+        "acme-theme": "^2.0.0"
+      },
+      "dist": {
+        "tarball": "https://registry.npmjs.org/acme-core/-/acme-core-2.0.0.tgz"
+      }
+    },
+    "3.0.0": {
+      "name": "acme-core",
+      "version": "3.0.0",
+      "engines": {
+        "node": ">=24.0.0"
+      },
+      "peerDependencies": {
+        "acme-theme": "^2.0.0"
+      },
+      "dist": {
+        "tarball": "https://registry.npmjs.org/acme-core/-/acme-core-3.0.0.tgz"
+      }
+    }
+  }
+}
