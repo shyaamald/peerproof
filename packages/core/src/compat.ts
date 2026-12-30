@@ -1,5 +1,5 @@
 import semver from 'semver';
-import { loadProjectState } from './manifest.js';
+import { formatMissingLockfileWarning, loadProjectState } from './manifest.js';
 import { resolveRegistryClient, resolveTargetVersion } from './registry.js';
 import {
   resolveLimits,
@@ -298,6 +298,8 @@ export async function checkUpgradeCompat(
   const project = await loadProjectState(input.cwd);
 
   const currentVersion = project.installedPackages.get(input.package)?.version ?? null;
+  const lockfileWarning = formatMissingLockfileWarning(project);
+  const warnings = lockfileWarning ? [lockfileWarning] : [];
   const packument = await registry.getPackument(input.package);
 
   if (!packument) {
@@ -317,6 +319,7 @@ export async function checkUpgradeCompat(
         },
       ],
       peerConflicts: [],
+      ...(warnings.length > 0 ? { warnings } : {}),
     };
   }
 
@@ -338,6 +341,7 @@ export async function checkUpgradeCompat(
         },
       ],
       peerConflicts: [],
+      ...(warnings.length > 0 ? { warnings } : {}),
     };
   }
 
@@ -393,6 +397,7 @@ export async function checkUpgradeCompat(
     resolvedTargetVersion,
     blockers: blockers.slice(0, limits.maxBlockers),
     peerConflicts: peerConflicts.slice(0, limits.maxPeerConflicts),
+    ...(warnings.length > 0 ? { warnings } : {}),
     ...(truncated ? { truncated } : {}),
   };
 }

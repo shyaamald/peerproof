@@ -1,4 +1,4 @@
-import { readFile } from 'node:fs/promises';
+import { access, readFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import type { DependencySection, DirectDependency, InstalledPackage, ProjectState } from './types.js';
 
@@ -71,6 +71,23 @@ function addSection(
   }
 }
 
+async function fileExists(filePath: string): Promise<boolean> {
+  try {
+    await access(filePath);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+export function formatMissingLockfileWarning(project: ProjectState): string | null {
+  if (project.hasLockfile) return null;
+  if (project.detectedOtherLockfile) {
+    return `No package-lock.json found (detected ${project.detectedOtherLockfile}, which v1 does not parse). Results rely on package.json and installed node_modules.`;
+  }
+  return 'No package-lock.json found. Results rely on package.json and installed node_modules.';
+}
+
 /**
  * Strictly read-only loader for `package.json` and `package-lock.json`
  * (with fallback to `node_modules/<pkg>/package.json` when no lockfile exists).
@@ -136,6 +153,15 @@ export async function loadProjectState(cwd: string): Promise<ProjectState> {
     }
   }
 
+  let detectedOtherLockfile: 'pnpm-lock.yaml' | 'yarn.lock' | undefined;
+  if (!lockfile) {
+    if (await fileExists(join(cwd, 'pnpm-lock.yaml'))) {
+      detectedOtherLockfile = 'pnpm-lock.yaml';
+    } else if (await fileExists(join(cwd, 'yarn.lock'))) {
+      detectedOtherLockfile = 'yarn.lock';
+    }
+  }
+
   return {
     cwd,
     name: pkgJson.name,
@@ -147,5 +173,6 @@ export async function loadProjectState(cwd: string): Promise<ProjectState> {
     installedPackages,
     hasLockfile: Boolean(lockfile),
     lockfileVersion: lockfile?.lockfileVersion,
+    ...(detectedOtherLockfile ? { detectedOtherLockfile } : {}),
   };
 }

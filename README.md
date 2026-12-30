@@ -33,7 +33,7 @@ Both the CLI and MCP server expose the same three operations:
 2. **`diff_used_api`**
    - Input: `{ package: string, fromVersion: string, toVersion: string, cwd: string }`
    - Output: `{ package, fromVersion, toVersion, usedSymbols: string[], breakingHits: [{ symbol, file, line, change: 'removed' | 'signature', detail?, subpath? }] }`
-   - Scans `cwd` (`.ts`, `.tsx`, `.mts`, `.cts`, `.js`, `.jsx`, `.mjs`, `.cjs`) for ESM imports, namespace accesses, subpath imports, re-exports, `require()`, and dynamic `import()`. Compares `.d.ts` + `package.json` `exports` (including wildcard `"./*"` patterns) strictly in memory and reports only breaking changes touching symbols the repo actually uses.
+   - Scans `cwd` (`.ts`, `.tsx`, `.mts`, `.cts`, `.js`, `.jsx`, `.mjs`, `.cjs`) for ESM imports, namespace accesses, subpath imports, re-exports, `require()`, and dynamic `import()`. Compares `.d.ts` + `package.json` `exports` (including wildcard `"./*"` patterns) strictly in memory, automatically falling back to matching `@types/<pkg>` declarations when a package ships no `.d.ts` files, and reports only breaking changes touching symbols the repo actually uses.
 
 3. **`minimal_bump_plan`**
    - Input: `{ package: string, targetVersion: string, cwd: string }`
@@ -57,6 +57,8 @@ npx peerproof check acme-core@2.0.0 --cwd fixtures/sample-app --fixtures fixture
 ```
 
 Omitting `--fixtures` fetches metadata from `https://registry.npmjs.org` with ETag (`If-None-Match` / `304`) + TTL disk caching stored outside the target `cwd` (defaults to `<os.tmpdir()>/peerproof-cache`, overridable via `--cache-dir` or `PEERPROOF_CACHE_DIR`).
+
+> **Windows tip:** Quote caret ranges like `"zod@^3.24.0"` in `cmd.exe` / PowerShell (since `^` is the escape character in `cmd.exe`), and use `npx.cmd` if PowerShell execution policy blocks `npx.ps1`.
 
 ### Sample Output (`npm run demo:offline`)
 

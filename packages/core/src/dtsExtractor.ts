@@ -380,9 +380,15 @@ function extractTopLevelDeclarations(
     } else if (ts.isModuleDeclaration(stmt) && ts.isIdentifier(stmt.name)) {
       const innerStmts =
         stmt.body && ts.isModuleBlock(stmt.body) ? stmt.body.statements : undefined;
-      const nsMembers = innerStmts
-        ? extractTopLevelDeclarations(innerStmts, sourceFile).exported
-        : new Map<string, ExportedSymbol>();
+      const nsMembers = new Map<string, ExportedSymbol>();
+      if (innerStmts) {
+        const inner = extractTopLevelDeclarations(innerStmts, sourceFile);
+        if (hasModifier(stmt, ts.SyntaxKind.DeclareKeyword)) {
+          // Inside an ambient `declare namespace`, top-level declarations are implicitly exported
+          for (const [k, v] of inner.locals) nsMembers.set(k, v);
+        }
+        for (const [k, v] of inner.exported) nsMembers.set(k, v);
+      }
       register(
         {
           name: stmt.name.text,
@@ -586,7 +592,21 @@ export function extractPublicApiSurface(tgzBytes: Uint8Array): PublicApiSurface 
     }
 
     for (const stmt of sourceFile.statements) {
-      if (ts.isExportAssignment(stmt) && !stmt.isExportEquals) {
+      if (ts.isExportAssignment(stmt) && stmt.isExportEquals) {
+        if (ts.isIdentifier(stmt.expression)) {
+          const target = locals.get(stmt.expression.text);
+          if (target) {
+            result.set('default', { ...target, name: 'default' });
+            if (target.namespaceMembers) {
+              for (const [k, v] of target.namespaceMembers) {
+                if (!result.has(k)) {
+                  result.set(k, v);
+                }
+              }
+            }
+          }
+        }
+      } else if (ts.isExportAssignment(stmt) && !stmt.isExportEquals) {
         if (ts.isIdentifier(stmt.expression)) {
           const target = locals.get(stmt.expression.text);
           if (target) {

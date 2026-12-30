@@ -271,4 +271,150 @@ describe('edge cases and bundled entrypoint', () => {
     assert.equal(planRes.feasible, true);
     assert.deepEqual(fetchedPackages, ['acme-core']);
   });
+
+  it('falls back to @types/<pkg> and handles ambient declare namespace with export =', async () => {
+    const jsOnlyTgz = createTarGz({
+      'package.json': JSON.stringify({ name: 'acme-core', version: '1.0.0', main: './index.js' }),
+      'index.js': 'module.exports = {};',
+    });
+    const typesV1 = createTarGz({
+      'package.json': JSON.stringify({ name: '@types/acme-core', version: '1.0.4', types: 'index.d.ts' }),
+      'index.d.ts': `export = Acme;
+declare namespace Acme {
+  function legacyConnect(host: string): void;
+  function createClient(url: string): void;
+}`,
+    });
+    const typesV2 = createTarGz({
+      'package.json': JSON.stringify({ name: '@types/acme-core', version: '2.0.1', types: 'index.d.ts' }),
+      'index.d.ts': `export = Acme;
+declare namespace Acme {
+  function createClient(url: string, apiKey: string): void;
+}`,
+    });
+
+    const registry: RegistryClient = {
+      async getPackument(pkgName: string): Promise<Packument | null> {
+        if (pkgName === 'acme-core') {
+          return { name: 'acme-core', versions: { '1.0.0': {}, '2.0.0': {} } };
+        }
+        if (pkgName === '@types/acme-core') {
+          return { name: '@types/acme-core', versions: { '1.0.4': {}, '2.0.1': {} } };
+        }
+        return null;
+      },
+      async getTarball(pkgName: string, version: string): Promise<Uint8Array | null> {
+        if (pkgName === 'acme-core') return jsOnlyTgz;
+        if (pkgName === '@types/acme-core' && version === '1.0.4') return typesV1;
+        if (pkgName === '@types/acme-core' && version === '2.0.1') return typesV2;
+        return null;
+      },
+    };
+
+    const res = await diffUsedApi(
+      { package: 'acme-core', fromVersion: '1.0.0', toVersion: '2.0.0', cwd: sampleApp },
+      { registry },
+    );
+
+    assert.ok(res.breakingHits.some((h) => h.symbol === 'legacyConnect' && h.change === 'removed'));
+    assert.ok(res.breakingHits.some((h) => h.symbol === 'createClient' && h.change === 'signature'));
+    assert.ok(res.warnings?.some((w) => w.includes('Using @types/acme-core@1.0.4')));
+    assert.ok(res.warnings?.some((w) => w.includes('Using @types/acme-core@2.0.1')));
+  });
+
+  it('warns when package-lock.json is missing and detects pnpm-lock.yaml', async () => {
+    const tempDir = await mkdtemp(join(tmpdir(), 'peerproof-nolock-'));
+    try {
+      await writeFile(
+        join(tempDir, 'package.json'),
+        JSON.stringify({ name: 'pnpm-app', version: '1.0.0', dependencies: { 'demo-lib': '^1.0.0' } }),
+        'utf8',
+      );
+      await writeFile(join(tempDir, 'pnpm-lock.yaml'), 'lockfileVersion: 9.0\n', 'utf8');
+
+      const registry: RegistryClient = {
+        async getPackument(pkgName: string): Promise<Packument | null> {
+          if (pkgName !== 'demo-lib') return null;
+          return { name: 'demo-lib', versions: { '1.0.0': {}, '2.0.0': {} } };
+        },
+        async getTarball(): Promise<Uint8Array | null> {
+          return null;
+        },
+      };
+
+      const checkRes = await checkUpgradeCompat(
+        { package: 'demo-lib', targetVersion: '2.0.0', cwd: tempDir },
+        { registry, nodeVersion: '22.13.0' },
+      );
+      assert.equal(checkRes.status, 'compatible');
+      assert.ok(checkRes.warnings?.some((w) => w.includes('No package-lock.json found') && w.includes('pnpm-lock.yaml')));
+
+      const planRes = await minimalBumpPlan(
+        { package: 'demo-lib', targetVersion: '2.0.0', cwd: tempDir },
+        { registry, nodeVersion: '22.13.0' },
+      );
+      assert.equal(planRes.feasible, true);
+      assert.ok(planRes.notes.some((n) => n.includes('No package-lock.json found') && n.includes('pnpm-lock.yaml')));
+    } finally {
+      await rm(tempDir, { recursive: true, force: true });
+    }
+  });
+
+  it('uses Install wording for newly added required peer dependencies', async () => {
+    const tempDir = await mkdtemp(join(tmpdir(), 'peerproof-newpeer-'));
+    try {
+      await writeFile(
+        join(tempDir, 'package.json'),
+        JSON.stringify({ name: 'newpeer-app', version: '1.0.0', dependencies: { 'pkg-a': '1.0.0' } }),
+        'utf8',
+      );
+      await writeFile(
+        join(tempDir, 'package-lock.json'),
+        JSON.stringify({
+          name: 'newpeer-app',
+          version: '1.0.0',
+          lockfileVersion: 3,
+          packages: {
+            '': { name: 'newpeer-app', version: '1.0.0' },
+            'node_modules/pkg-a': { version: '1.0.0' },
+          },
+        }),
+        'utf8',
+      );
+
+      const registry: RegistryClient = {
+        async getPackument(pkgName: string): Promise<Packument | null> {
+          if (pkgName === 'pkg-a') {
+            return {
+              name: 'pkg-a',
+              versions: {
+                '1.0.0': {},
+                '2.0.0': { peerDependencies: { 'new-peer': '^1.0.0' } },
+              },
+            };
+          }
+          if (pkgName === 'new-peer') {
+            return { name: 'new-peer', versions: { '1.0.0': {}, '1.1.0': {} } };
+          }
+          return null;
+        },
+        async getTarball(): Promise<Uint8Array | null> {
+          return null;
+        },
+      };
+
+      const planRes = await minimalBumpPlan(
+        { package: 'pkg-a', targetVersion: '2.0.0', cwd: tempDir },
+        { registry, nodeVersion: '22.13.0' },
+      );
+      assert.equal(planRes.feasible, true);
+      assert.deepEqual(planRes.bumps, [
+        { package: 'pkg-a', from: '1.0.0', to: '2.0.0' },
+        { package: 'new-peer', from: 'none', to: '1.0.0' },
+      ]);
+      assert.ok(planRes.notes.includes('Install new-peer@1.0.0 (missing required peer dependency).'));
+    } finally {
+      await rm(tempDir, { recursive: true, force: true });
+    }
+  });
 });

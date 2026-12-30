@@ -1,6 +1,6 @@
 import semver from 'semver';
 import { checkNodeEngineCompat, evaluateStateCompat, loadManifestForVersion } from './compat.js';
-import { loadProjectState } from './manifest.js';
+import { formatMissingLockfileWarning, loadProjectState } from './manifest.js';
 import { resolveRegistryClient, resolveTargetVersion } from './registry.js';
 import {
   resolveLimits,
@@ -117,6 +117,9 @@ export async function minimalBumpPlan(
   const nodeVersion = options.nodeVersion ?? process.version;
   const registry = resolveRegistryClient(options);
   const project = await loadProjectState(input.cwd);
+  const lockfileWarning = formatMissingLockfileWarning(project);
+  const withLockfileWarning = (items: string[]): string[] =>
+    lockfileWarning ? [lockfileWarning, ...items] : items;
 
   const packumentCache = new Map<string, Packument | null>();
   async function getPackument(pkgName: string): Promise<Packument | null> {
@@ -131,7 +134,10 @@ export async function minimalBumpPlan(
     return {
       feasible: false,
       bumps: [],
-      notes: [`Package '${input.package}' was not found in the registry.`],
+      notes: withLockfileWarning([`Package '${input.package}' was not found in the registry.`]).slice(
+        0,
+        limits.maxNotes,
+      ),
     };
   }
 
@@ -140,9 +146,9 @@ export async function minimalBumpPlan(
     return {
       feasible: false,
       bumps: [],
-      notes: [
+      notes: withLockfileWarning([
         `Version or range '${input.targetVersion}' could not be resolved for '${input.package}'.`,
-      ],
+      ]).slice(0, limits.maxNotes),
     };
   }
 
@@ -200,7 +206,7 @@ export async function minimalBumpPlan(
     return {
       feasible: false,
       bumps: [],
-      notes: hardTargetBlockers.map((b) => b.reason).slice(0, limits.maxNotes),
+      notes: withLockfileWarning(hardTargetBlockers.map((b) => b.reason)).slice(0, limits.maxNotes),
     };
   }
 
@@ -217,9 +223,9 @@ export async function minimalBumpPlan(
     return {
       feasible: true,
       bumps,
-      notes: [
+      notes: withLockfileWarning([
         'No companion bumps required; target version is compatible with local constraints.',
-      ],
+      ]).slice(0, limits.maxNotes),
     };
   }
 
@@ -274,7 +280,11 @@ export async function minimalBumpPlan(
         const to = state.planned.get(pkg)!;
         if (from !== to) {
           bumps.push({ package: pkg, from, to });
-          notes.push(`Bump ${pkg} from ${from} to ${to} to satisfy peer/manifest constraints.`);
+          if (from === 'none') {
+            notes.push(`Install ${pkg}@${to} (missing required peer dependency).`);
+          } else {
+            notes.push(`Bump ${pkg} from ${from} to ${to} to satisfy peer/manifest constraints.`);
+          }
         }
       }
 
@@ -282,11 +292,12 @@ export async function minimalBumpPlan(
         notes.push('All constraints satisfied.');
       }
 
-      const truncated = bumps.length > limits.maxBumps || notes.length > limits.maxNotes;
+      const finalNotes = withLockfileWarning(notes);
+      const truncated = bumps.length > limits.maxBumps || finalNotes.length > limits.maxNotes;
       return {
         feasible: true,
         bumps: bumps.slice(0, limits.maxBumps),
-        notes: notes.slice(0, limits.maxNotes),
+        notes: finalNotes.slice(0, limits.maxNotes),
         ...(truncated ? { truncated } : {}),
       };
     }
@@ -461,8 +472,8 @@ export async function minimalBumpPlan(
     }
   }
 
-  const notes = [...failureNotes];
-  if (notes.length === 0) {
+  const notes = withLockfileWarning([...failureNotes]);
+  if (failureNotes.size === 0) {
     notes.push(`Could not find a conflict-free companion bump plan for ${input.package}@${resolvedTargetVersion}.`);
   }
 

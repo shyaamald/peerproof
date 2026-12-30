@@ -1,3 +1,4 @@
+import semver from 'semver';
 import {
   extractPublicApiSurface,
   type ExportedSymbol,
@@ -11,6 +12,7 @@ import {
   type BreakingHit,
   type DiffUsedApiInput,
   type DiffUsedApiOutput,
+  type Packument,
   type PeerproofOptions,
 } from './types.js';
 
@@ -260,6 +262,34 @@ function formatSymbolLabel(subpath: string, symbol: string): string {
   return subpath === '.' ? symbol : `${subpath}#${symbol}`;
 }
 
+export function toDefinitelyTypedName(pkgName: string): string | null {
+  if (pkgName.startsWith('@types/')) return null;
+  if (pkgName.startsWith('@')) {
+    return `@types/${pkgName.slice(1).replace('/', '__')}`;
+  }
+  return `@types/${pkgName}`;
+}
+
+function resolveMatchingTypesVersion(typesPackument: Packument, targetVersion: string): string | null {
+  const versions = Object.keys(typesPackument.versions ?? {});
+  if (versions.length === 0) return null;
+
+  if (Object.prototype.hasOwnProperty.call(typesPackument.versions, targetVersion)) {
+    return targetVersion;
+  }
+
+  const coerced = semver.valid(targetVersion) ?? semver.coerce(targetVersion)?.version;
+  if (!coerced) return null;
+  const major = semver.major(coerced);
+  const minor = semver.minor(coerced);
+
+  return (
+    semver.maxSatisfying(versions, `${major}.${minor}.x`) ??
+    semver.maxSatisfying(versions, `${major}.x`) ??
+    null
+  );
+}
+
 /**
  * Tool 2: Scans `cwd` for actual imports/usages of `package`, compares exported `.d.ts`
  * public API surfaces between `fromVersion` and `toVersion`, and returns only breaking
@@ -330,8 +360,55 @@ export async function diffUsedApi(
     };
   }
 
-  const fromSurface = extractPublicApiSurface(fromTgz);
-  const toSurface = extractPublicApiSurface(toTgz);
+  let fromSurface = extractPublicApiSurface(fromTgz);
+  let toSurface = extractPublicApiSurface(toTgz);
+
+  if (fromSurface.dtsFileCount === 0 || toSurface.dtsFileCount === 0) {
+    const typesPkg = toDefinitelyTypedName(input.package);
+    if (typesPkg) {
+      const typesPackument = await registry.getPackument(typesPkg);
+      if (typesPackument) {
+        if (fromSurface.dtsFileCount === 0) {
+          const typesVer = resolveMatchingTypesVersion(typesPackument, resolvedFrom);
+          if (typesVer) {
+            const typesTgz = await registry.getTarball(
+              typesPkg,
+              typesVer,
+              typesPackument.versions?.[typesVer]?.dist?.tarball,
+            );
+            if (typesTgz) {
+              const candidate = extractPublicApiSurface(typesTgz);
+              if (candidate.dtsFileCount > 0) {
+                fromSurface = candidate;
+                warnings.push(
+                  `Using ${typesPkg}@${typesVer} for ${input.package}@${resolvedFrom} declarations (package ships no .d.ts files).`,
+                );
+              }
+            }
+          }
+        }
+        if (toSurface.dtsFileCount === 0) {
+          const typesVer = resolveMatchingTypesVersion(typesPackument, resolvedTo);
+          if (typesVer) {
+            const typesTgz = await registry.getTarball(
+              typesPkg,
+              typesVer,
+              typesPackument.versions?.[typesVer]?.dist?.tarball,
+            );
+            if (typesTgz) {
+              const candidate = extractPublicApiSurface(typesTgz);
+              if (candidate.dtsFileCount > 0) {
+                toSurface = candidate;
+                warnings.push(
+                  `Using ${typesPkg}@${typesVer} for ${input.package}@${resolvedTo} declarations (package ships no .d.ts files).`,
+                );
+              }
+            }
+          }
+        }
+      }
+    }
+  }
 
   if (fromSurface.dtsFileCount === 0) {
     warnings.push(`${input.package}@${resolvedFrom} ships no .d.ts declaration files.`);

@@ -91,6 +91,7 @@ export interface ProjectState {
   installedPackages: Map<string, InstalledPackage>;
   hasLockfile: boolean;
   lockfileVersion?: number;
+  detectedOtherLockfile?: 'pnpm-lock.yaml' | 'yarn.lock';
 }
 
 // Tool 1: check_upgrade_compat
@@ -135,6 +136,7 @@ export interface CheckUpgradeCompatOutput {
   resolvedTargetVersion: string | null;
   blockers: Blocker[];
   peerConflicts: PeerConflict[];
+  warnings?: string[];
   truncated?: boolean;
 }
 

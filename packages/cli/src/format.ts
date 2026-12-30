@@ -28,6 +28,13 @@ export function formatCompatReport(result: CheckUpgradeCompatOutput): string {
     lines.push('  No blockers or peer conflicts found.');
   }
 
+  if (result.warnings && result.warnings.length > 0) {
+    lines.push('', 'Warnings:');
+    for (const w of result.warnings) {
+      lines.push(`  - ${w}`);
+    }
+  }
+
   if (result.truncated) {
     lines.push('', 'Note: output was truncated to stay within configured bounds.');
   }

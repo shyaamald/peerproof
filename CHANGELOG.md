@@ -5,6 +5,17 @@ All notable changes to `peerproof` will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.2.0] - 2026-12-30
+
+### Added
+- Automatic `@types/<pkg>` fallback in `diff_used_api` when a package version ships no `.d.ts` files (including ambient `declare namespace` and `export =` support for DefinitelyTyped packages such as `@types/react`).
+- Missing-lockfile warning in `check_upgrade_compat` (`warnings`) and `minimal_bump_plan` (`notes`) when `package-lock.json` is absent (also flagging detected `pnpm-lock.yaml` or `yarn.lock`).
+- Clearer CLI output for `Warnings:` in `check` reports.
+
+### Changed
+- `minimal_bump_plan` notes now say `Install <pkg>@<ver> (missing required peer dependency).` for newly added required peers instead of `Bump <pkg> from none to <ver>`.
+- Added a Windows CLI tip in `README.md` regarding quoting caret ranges (`"^3.24.0"`) and using `npx.cmd`.
+
 ## [0.1.1] - 2026-12-30
 
 ### Fixed
