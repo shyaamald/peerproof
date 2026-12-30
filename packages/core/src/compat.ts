@@ -351,23 +351,26 @@ export async function checkUpgradeCompat(
   const manifests = new Map<string, PackumentVersion>();
   manifests.set(`${input.package}@${resolvedTargetVersion}`, targetManifest);
 
-  // If lockfile lacks peerDependencies metadata for a sibling package, consult registry once
-  const siblingLookups: Promise<void>[] = [];
-  for (const [name, info] of project.installedPackages) {
-    if (name === input.package) continue;
-    if (!info.peerDependencies) {
-      siblingLookups.push(
-        loadManifestForVersion(registry, name, info.version)
-          .then((m) => {
-            if (m) manifests.set(`${name}@${info.version}`, m);
-          })
-          .catch(() => {
-            // Keep read-only check resilient if an unrelated sibling packument is unavailable
-          }),
-      );
+  // Lockfile v2/v3 already records peerDependencies whenever a package has them.
+  // Only hydrate missing metadata from the registry for lockfile v1 or lockfile-less projects.
+  if (!project.hasLockfile || (project.lockfileVersion ?? 1) < 2) {
+    const siblingLookups: Promise<void>[] = [];
+    for (const [name, info] of project.installedPackages) {
+      if (name === input.package || !project.directDependencies.has(name)) continue;
+      if (!info.peerDependencies) {
+        siblingLookups.push(
+          loadManifestForVersion(registry, name, info.version)
+            .then((m) => {
+              if (m) manifests.set(`${name}@${info.version}`, m);
+            })
+            .catch(() => {
+              // Keep read-only check resilient if an unrelated sibling packument is unavailable
+            }),
+        );
+      }
     }
+    await Promise.all(siblingLookups);
   }
-  await Promise.all(siblingLookups);
 
   const { blockers, peerConflicts } = evaluateStateCompat({
     project,

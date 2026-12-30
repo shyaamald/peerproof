@@ -152,18 +152,23 @@ export async function minimalBumpPlan(
     targetPackument.versions[resolvedTargetVersion] ?? {},
   );
 
-  // Hydrate missing sibling peerDependencies from registry if absent in lockfile
-  await Promise.all(
-    [...project.installedPackages.entries()].map(async ([name, info]) => {
-      if (name === input.package || info.peerDependencies) return;
-      try {
-        const m = await loadManifestForVersion(registry, name, info.version);
-        if (m) manifests.set(`${name}@${info.version}`, m);
-      } catch {
-        // Ignore unavailable sibling metadata during best-effort hydration
-      }
-    }),
-  );
+  // Lockfile v2/v3 already records peerDependencies whenever a package has them.
+  // Only hydrate missing metadata from the registry for lockfile v1 or lockfile-less projects.
+  if (!project.hasLockfile || (project.lockfileVersion ?? 1) < 2) {
+    await Promise.all(
+      [...project.installedPackages.entries()].map(async ([name, info]) => {
+        if (name === input.package || !project.directDependencies.has(name) || info.peerDependencies) {
+          return;
+        }
+        try {
+          const m = await loadManifestForVersion(registry, name, info.version);
+          if (m) manifests.set(`${name}@${info.version}`, m);
+        } catch {
+          // Ignore unavailable sibling metadata during best-effort hydration
+        }
+      }),
+    );
+  }
 
   const basePlanned = new Map<string, string>();
   for (const [name, info] of project.installedPackages) {

@@ -1,6 +1,6 @@
 {
   "name": "peerproof",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "private": false,
   "description": "Strictly read-only, deterministic npm/TypeScript upgrade-compatibility and breaking-API diff tool",
   "license": "MIT",
@@ -30,7 +30,7 @@
   ],
   "main": "./dist/index.js",
   "bin": {
-    "peerproof": "./dist/bin.js"
+    "peerproof": "dist/bin.js"
   },
   "files": [
     "dist",

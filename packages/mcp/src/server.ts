@@ -32,7 +32,7 @@ function toErrorResult(err: unknown) {
 export function createPeerproofMcpServer(options: PeerproofOptions = {}): McpServer {
   const server = new McpServer({
     name: 'peerproof',
-    version: '0.1.0',
+    version: '0.1.1',
   });
 
   server.registerTool(

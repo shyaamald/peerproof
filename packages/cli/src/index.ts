@@ -62,7 +62,7 @@ export async function runCli(
   }
 
   if (parsed.command === 'version') {
-    io.stdout('0.1.0\n');
+    io.stdout('0.1.1\n');
     return 0;
   }
 

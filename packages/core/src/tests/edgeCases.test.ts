@@ -8,8 +8,11 @@ import { dirname, join, resolve } from 'node:path';
 import { describe, it } from 'node:test';
 import { fileURLToPath } from 'node:url';
 import {
+  checkUpgradeCompat,
   createTarGz,
   diffUsedApi,
+  FixtureRegistryClient,
+  minimalBumpPlan,
   NpmRegistryClient,
   type Packument,
   type RegistryClient,
@@ -240,5 +243,32 @@ describe('edge cases and bundled entrypoint', () => {
       listResp.result.tools.map((t) => t.name).sort(),
       ['check_upgrade_compat', 'diff_used_api', 'minimal_bump_plan'],
     );
+  });
+
+  it('does not fetch sibling packuments when lockfile v3 omits peerDependencies', async () => {
+    const fixtureClient = new FixtureRegistryClient(fixtureRegistry);
+    const fetchedPackages: string[] = [];
+    const countingRegistry: RegistryClient = {
+      async getPackument(pkgName: string): Promise<Packument | null> {
+        fetchedPackages.push(pkgName);
+        return fixtureClient.getPackument(pkgName);
+      },
+      getTarball: (pkgName, version) => fixtureClient.getTarball(pkgName, version),
+    };
+
+    const compatRes = await checkUpgradeCompat(
+      { package: 'acme-core', targetVersion: '1.5.0', cwd: sampleApp },
+      { registry: countingRegistry, nodeVersion: '22.13.0' },
+    );
+    assert.equal(compatRes.status, 'compatible');
+    assert.deepEqual(fetchedPackages, ['acme-core']);
+
+    fetchedPackages.length = 0;
+    const planRes = await minimalBumpPlan(
+      { package: 'acme-core', targetVersion: '1.5.0', cwd: sampleApp },
+      { registry: countingRegistry, nodeVersion: '22.13.0' },
+    );
+    assert.equal(planRes.feasible, true);
+    assert.deepEqual(fetchedPackages, ['acme-core']);
   });
 });
