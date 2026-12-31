@@ -59,38 +59,56 @@ function hasRestParam(sig: FunctionSignatureDescriptor): boolean {
   return sig.params.some((p) => p.rest);
 }
 
-function isSignatureCompatible(
+function diagnoseSignatureMismatch(
   fromSig: FunctionSignatureDescriptor,
   toSig: FunctionSignatureDescriptor,
-): boolean {
+): string | null {
   // Type parameter checks: target cannot require more type arguments than source provided
-  if (toSig.typeParams.requiredCount > fromSig.typeParams.totalCount) return false;
-  if (fromSig.typeParams.requiredCount > toSig.typeParams.totalCount) return false;
+  if (toSig.typeParams.requiredCount > fromSig.typeParams.totalCount) {
+    return 'requires new type parameter';
+  }
+  if (fromSig.typeParams.requiredCount > toSig.typeParams.totalCount) {
+    return 'type parameter removed';
+  }
 
   const fromReq = countRequiredParams(fromSig);
   const toReq = countRequiredParams(toSig);
-  if (toReq > fromReq) return false;
+  if (toReq > fromReq) {
+    return 'requires new argument';
+  }
 
   const fromHasRest = hasRestParam(fromSig);
   const toHasRest = hasRestParam(toSig);
-  if (fromHasRest && !toHasRest) return false;
-  if (!toHasRest && fromSig.params.length > toSig.params.length) return false;
+  if (fromHasRest && !toHasRest) {
+    return 'accepts fewer arguments';
+  }
+  if (!toHasRest && fromSig.params.length > toSig.params.length) {
+    return 'accepts fewer arguments';
+  }
 
   const compareCount = Math.min(fromSig.params.length, toSig.params.length);
   for (let i = 0; i < compareCount; i++) {
     const fp = fromSig.params[i];
     const tp = toSig.params[i];
-    if (fp.optional && !tp.optional && !tp.rest) return false;
+    if (fp.optional && !tp.optional && !tp.rest) {
+      return 'optional argument is now required';
+    }
     if (!fp.rest && !tp.rest) {
-      if (!isTypeCompatibleAsParameter(fp.type, tp.type)) return false;
+      if (!isTypeCompatibleAsParameter(fp.type, tp.type)) {
+        return 'argument type changed';
+      }
     } else if (fp.rest && tp.rest) {
-      if (!isTypeCompatibleAsParameter(fp.type, tp.type)) return false;
+      if (!isTypeCompatibleAsParameter(fp.type, tp.type)) {
+        return 'argument type changed';
+      }
     }
   }
 
-  if (!isTypeCompatibleAsReturn(fromSig.returnType, toSig.returnType)) return false;
+  if (!isTypeCompatibleAsReturn(fromSig.returnType, toSig.returnType)) {
+    return 'return type changed';
+  }
 
-  return true;
+  return null;
 }
 
 function compareSignatureLists(
@@ -98,11 +116,20 @@ function compareSignatureLists(
   toSigs: FunctionSignatureDescriptor[],
 ): { breaking: boolean; detail?: string } {
   for (const fSig of fromSigs) {
-    const matched = toSigs.some((tSig) => isSignatureCompatible(fSig, tSig));
+    const reasons: string[] = [];
+    let matched = false;
+    for (const tSig of toSigs) {
+      const reason = diagnoseSignatureMismatch(fSig, tSig);
+      if (reason === null) {
+        matched = true;
+        break;
+      }
+      reasons.push(reason);
+    }
     if (!matched) {
       return {
         breaking: true,
-        detail: `Signature changed from (${fSig.params.map((p) => (p.rest ? '...' : '') + p.type + (p.optional ? '?' : '')).join(', ')}) => ${fSig.returnType}`,
+        detail: reasons[0] ?? 'signature changed',
       };
     }
   }
@@ -116,33 +143,36 @@ function compareMembers(
   for (const [name, fMember] of fromMembers) {
     const tMember = toMembers.get(name);
     if (!tMember) {
-      return { breaking: true, detail: `Removed member '${name}'` };
+      return {
+        breaking: true,
+        detail: fMember.isMethod ? `method '${name}' removed` : `field '${name}' removed`,
+      };
     }
     if (fMember.optional && !tMember.optional) {
-      return { breaking: true, detail: `Member '${name}' changed from optional to required` };
+      return { breaking: true, detail: `field '${name}' is now required` };
     }
     if (!fMember.readonly && tMember.readonly) {
-      return { breaking: true, detail: `Member '${name}' changed from mutable to readonly` };
+      return { breaking: true, detail: `field '${name}' is now readonly` };
     }
     if (fMember.isMethod !== tMember.isMethod) {
-      return { breaking: true, detail: `Member '${name}' changed kind` };
+      return { breaking: true, detail: `field '${name}' changed kind` };
     }
     if (fMember.signatures && tMember.signatures) {
       const sigDiff = compareSignatureLists(fMember.signatures, tMember.signatures);
       if (sigDiff.breaking) {
-        return { breaking: true, detail: `Method '${name}': ${sigDiff.detail}` };
+        return { breaking: true, detail: `method '${name}' ${sigDiff.detail}` };
       }
     } else if (fMember.type !== tMember.type) {
       return {
         breaking: true,
-        detail: `Member '${name}' type changed from '${fMember.type}' to '${tMember.type}'`,
+        detail: `field '${name}' type changed`,
       };
     }
   }
 
   for (const [name, tMember] of toMembers) {
     if (!fromMembers.has(name) && !tMember.optional) {
-      return { breaking: true, detail: `Added required member '${name}'` };
+      return { breaking: true, detail: `requires new field '${name}'` };
     }
   }
 
@@ -442,7 +472,7 @@ export async function diffUsedApi(
         file: usage.file,
         line: usage.line,
         change: 'removed',
-        detail: `Subpath export '${usage.subpath}' was removed in ${resolvedTo}`,
+        detail: `subpath '${usage.subpath}' removed in ${resolvedTo}`,
         ...(subpathLabel ? { subpath: subpathLabel } : {}),
       });
       continue;
@@ -458,7 +488,7 @@ export async function diffUsedApi(
               file: usage.file,
               line: usage.line,
               change: 'removed',
-              detail: `Export '${symName}' was removed in ${resolvedTo}`,
+              detail: `removed in ${resolvedTo}`,
               ...(subpathLabel ? { subpath: subpathLabel } : {}),
             });
           } else {
@@ -489,7 +519,7 @@ export async function diffUsedApi(
         file: usage.file,
         line: usage.line,
         change: 'removed',
-        detail: `Export '${usage.symbol}' was removed in ${resolvedTo}`,
+        detail: `removed in ${resolvedTo}`,
         ...(subpathLabel ? { subpath: subpathLabel } : {}),
       });
       continue;

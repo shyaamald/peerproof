@@ -1,5 +1,6 @@
 export type CliCommand =
   | 'mcp'
+  | 'report'
   | 'check'
   | 'diff'
   | 'plan'
@@ -112,7 +113,7 @@ export function parseCliArgs(argv: string[]): ParsedArgs {
   }
 
   const rawCmd = positionals[0];
-  const rest = positionals.slice(1);
+  let rest = positionals.slice(1);
   let command: CliCommand;
 
   if (rawCmd === 'check' || rawCmd === 'check-upgrade-compat' || rawCmd === 'check_upgrade_compat') {
@@ -121,11 +122,17 @@ export function parseCliArgs(argv: string[]): ParsedArgs {
     command = 'diff';
   } else if (rawCmd === 'plan' || rawCmd === 'minimal-bump-plan' || rawCmd === 'minimal_bump_plan') {
     command = 'plan';
+  } else if (rawCmd === 'report' || rawCmd === 'audit') {
+    command = 'report';
+  } else if (parsePackageSpec(rawCmd).version) {
+    // Shorthand: `peerproof <package>@<targetVersion>` runs check + diff + plan together
+    command = 'report';
+    rest = positionals;
   } else {
     return { command: 'help', json, cwd, error: `Unknown command: ${rawCmd}` };
   }
 
-  if (command === 'check' || command === 'plan') {
+  if (command === 'check' || command === 'plan' || command === 'report') {
     let packageName = packageFlag;
     let targetVersion = targetFlag;
     if (!packageName && rest[0]) {
@@ -137,6 +144,7 @@ export function parseCliArgs(argv: string[]): ParsedArgs {
     }
 
     if (!packageName || !targetVersion) {
+      const usagePrefix = command === 'report' ? 'peerproof' : `peerproof ${command}`;
       return {
         command,
         json,
@@ -144,7 +152,7 @@ export function parseCliArgs(argv: string[]): ParsedArgs {
         fixtures,
         cacheDir,
         nodeVersion,
-        error: `Usage: peerproof ${command} <package>@<targetVersion> [--cwd <dir>] [--json]`,
+        error: `Usage: ${usagePrefix} <package>@<targetVersion> [--cwd <dir>] [--json]`,
       };
     }
 
@@ -157,6 +165,7 @@ export function parseCliArgs(argv: string[]): ParsedArgs {
       nodeVersion,
       packageName,
       targetVersion,
+      ...(command === 'report' && fromFlag ? { fromVersion: fromFlag } : {}),
     };
   }
 

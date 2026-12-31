@@ -1,6 +1,6 @@
 {
   "name": "peerproof",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "private": false,
   "description": "Strictly read-only, deterministic npm/TypeScript upgrade-compatibility and breaking-API diff tool",
   "license": "MIT",
@@ -42,7 +42,7 @@
     "bundle": "node scripts/bundle.mjs",
     "typecheck": "npm run build -w @peerproof/core && npm run build -w @peerproof/mcp && npm run typecheck -w @peerproof/cli",
     "test": "npm run build && npm run bundle && node --test packages/core/dist/tests/compat.test.js packages/core/dist/tests/diff.test.js packages/core/dist/tests/edgeCases.test.js packages/core/dist/tests/planner.test.js packages/core/dist/tests/registry.test.js packages/cli/dist/tests/cli.test.js packages/mcp/dist/tests/mcp.test.js",
-    "demo:offline": "npm run build && npm run bundle && node dist/bin.js check acme-core@2.0.0 --cwd fixtures/sample-app --fixtures fixtures/registry && node dist/bin.js diff acme-core 1.4.0 2.0.0 --cwd fixtures/sample-app --fixtures fixtures/registry && node dist/bin.js plan acme-core@2.0.0 --cwd fixtures/sample-app --fixtures fixtures/registry",
+    "demo:offline": "npm run build && npm run bundle && node dist/bin.js acme-core@2.0.0 --cwd fixtures/sample-app --fixtures fixtures/registry",
     "prepublishOnly": "npm run typecheck && npm test"
   },
   "dependencies": {

@@ -43,17 +43,16 @@ Both the CLI and MCP server expose the same three operations:
 ## CLI Usage
 
 ```bash
-# Compatibility check
-npx peerproof check acme-core@2.0.0 --cwd fixtures/sample-app --fixtures fixtures/registry
+# Run all 3 checks together (peer conflicts + breaking hits + upgrade plan)
+npx -y peerproof acme-core@2.0.0 --cwd fixtures/sample-app --fixtures fixtures/registry
 
-# Breaking-API diff scoped to actually used symbols
-npx peerproof diff acme-core 1.4.0 2.0.0 --cwd fixtures/sample-app --fixtures fixtures/registry
-
-# Minimal coordinated bump plan
-npx peerproof plan acme-core@2.0.0 --cwd fixtures/sample-app --fixtures fixtures/registry
+# Or run each operation individually
+npx -y peerproof check acme-core@2.0.0 --cwd fixtures/sample-app --fixtures fixtures/registry
+npx -y peerproof diff acme-core 1.4.0 2.0.0 --cwd fixtures/sample-app --fixtures fixtures/registry
+npx -y peerproof plan acme-core@2.0.0 --cwd fixtures/sample-app --fixtures fixtures/registry
 
 # Add --json to any command for structured output
-npx peerproof check acme-core@2.0.0 --cwd fixtures/sample-app --fixtures fixtures/registry --json
+npx -y peerproof acme-core@2.0.0 --cwd fixtures/sample-app --fixtures fixtures/registry --json
 ```
 
 Omitting `--fixtures` fetches metadata from `https://registry.npmjs.org` with ETag (`If-None-Match` / `304`) + TTL disk caching stored outside the target `cwd` (defaults to `<os.tmpdir()>/peerproof-cache`, overridable via `--cache-dir` or `PEERPROOF_CACHE_DIR`).
@@ -63,34 +62,30 @@ Omitting `--fixtures` fetches metadata from `https://registry.npmjs.org` with ET
 ### Sample Output (`npm run demo:offline`)
 
 ```text
-Compatibility: CONFLICT (acme-core 1.4.0 -> 2.0.0)
-
-Peer conflicts:
-  - [target_requires_local] acme-core@2.0.0 requires peer acme-theme@'^2.0.0', but local version is 1.0.0
-  - [local_requires_target] acme-react@1.2.0 requires peer acme-core@'^1.0.0', but target is 2.0.0
-  - [local_requires_target] acme-theme@1.0.0 requires peer acme-core@'^1.0.0', but target is 2.0.0
-
-Used API diff: acme-core 1.4.0 -> 2.0.0 (8 used symbol(s), 6 breaking hit(s))
-Used symbols: ./http#fetchJson, ./http#fetchRaw, ClientOptions, createClient, formatToken, legacyConnect, oldHelper, ping
-
-Breaking hits:
-  - src/cjs-usage.ts:1 [removed] oldHelper — Export 'oldHelper' was removed in 2.0.0
-  - src/client.ts:1 [removed] ./http#fetchRaw — Export 'fetchRaw' was removed in 2.0.0
-  - src/client.ts:5 [removed] legacyConnect — Export 'legacyConnect' was removed in 2.0.0
-  - src/index.ts:2 [signature] createClient — Signature changed from (string, ClientOptions?) => Promise<Client>
-  - src/index.ts:3 [removed] legacyConnect — Export 'legacyConnect' was removed in 2.0.0
-  - src/index.ts:6 [signature] ClientOptions — Added required member 'apiKey'
-
-Minimal bump plan: FEASIBLE
-
-Recommended bumps:
-  - acme-core: 1.4.0 -> 2.0.0
-  - acme-react: 1.2.0 -> 2.0.0
-  - acme-theme: 1.0.0 -> 2.0.0
-
-Notes:
-  - Bump acme-react from 1.2.0 to 2.0.0 to satisfy peer/manifest constraints.
-  - Bump acme-theme from 1.0.0 to 2.0.0 to satisfy peer/manifest constraints.
+┌  peerproof · acme-core 1.4.0 → 2.0.0
+│
+├─ ✗ PEER CONFLICTS (3)
+│    acme-core@2.0.0   needs acme-theme ^2.0.0  (you have 1.0.0)
+│    acme-react@1.2.0  needs acme-core ^1.0.0   (target is 2.0.0)
+│    acme-theme@1.0.0  needs acme-core ^1.0.0   (target is 2.0.0)
+│
+├─ ✗ BREAKING HITS (6 hits across 3 files · 8 imports checked)
+│    src/cjs-usage.ts
+│      L1  oldHelper      removed in 2.0.0
+│    src/client.ts
+│      L1  fetchRaw       removed in 2.0.0 (from acme-core/http)
+│      L5  legacyConnect  removed in 2.0.0
+│    src/index.ts
+│      L2  createClient   requires new argument
+│      L3  legacyConnect  removed in 2.0.0
+│      L6  ClientOptions  requires new field 'apiKey'
+│
+├─ ✓ UPGRADE PLAN (3 packages to bump together)
+│    acme-core   1.4.0 → 2.0.0
+│    acme-react  1.2.0 → 2.0.0
+│    acme-theme  1.0.0 → 2.0.0
+│
+└  Verdict: 3 conflicts (fixable) · 6 breaking hits in your code
 ```
 
 ## MCP Server Configuration

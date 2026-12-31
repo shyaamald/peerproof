@@ -12,6 +12,7 @@ import {
   formatDiffReport,
   formatHelpText,
   formatPlanReport,
+  formatUnifiedReport,
 } from './format.js';
 
 export { parseCliArgs, parsePackageSpec } from './args.js';
@@ -19,7 +20,9 @@ export {
   formatCompatReport,
   formatDiffReport,
   formatPlanReport,
+  formatUnifiedReport,
   formatHelpText,
+  type UnifiedReport,
 } from './format.js';
 
 export interface CliIO {
@@ -62,11 +65,51 @@ export async function runCli(
   }
 
   if (parsed.command === 'version') {
-    io.stdout('0.2.0\n');
+    io.stdout('0.3.0\n');
     return 0;
   }
 
+  const useColor = io === DEFAULT_IO && Boolean(process.stdout.isTTY) && !process.env.NO_COLOR;
+
   try {
+    if (parsed.command === 'report') {
+      const compat = await checkUpgradeCompat(
+        {
+          package: parsed.packageName!,
+          targetVersion: parsed.targetVersion!,
+          cwd: parsed.cwd,
+        },
+        options,
+      );
+      const fromVersion = parsed.fromVersion ?? compat.currentVersion;
+      const toVersion = compat.resolvedTargetVersion ?? parsed.targetVersion!;
+
+      const [diff, plan] = await Promise.all([
+        compat.status !== 'unknown' && fromVersion
+          ? diffUsedApi(
+              { package: parsed.packageName!, fromVersion, toVersion, cwd: parsed.cwd },
+              options,
+            )
+          : Promise.resolve(null),
+        compat.status !== 'unknown'
+          ? minimalBumpPlan(
+              {
+                package: parsed.packageName!,
+                targetVersion: parsed.targetVersion!,
+                cwd: parsed.cwd,
+              },
+              options,
+            )
+          : Promise.resolve(null),
+      ]);
+
+      const report = { compat, diff, plan };
+      io.stdout(
+        parsed.json ? `${JSON.stringify(report, null, 2)}\n` : formatUnifiedReport(report, useColor),
+      );
+      return 0;
+    }
+
     if (parsed.command === 'check') {
       const result = await checkUpgradeCompat(
         {
@@ -76,7 +119,9 @@ export async function runCli(
         },
         options,
       );
-      io.stdout(parsed.json ? `${JSON.stringify(result, null, 2)}\n` : formatCompatReport(result));
+      io.stdout(
+        parsed.json ? `${JSON.stringify(result, null, 2)}\n` : formatCompatReport(result, useColor),
+      );
       return 0;
     }
 
@@ -102,7 +147,9 @@ export async function runCli(
         },
         options,
       );
-      io.stdout(parsed.json ? `${JSON.stringify(result, null, 2)}\n` : formatDiffReport(result));
+      io.stdout(
+        parsed.json ? `${JSON.stringify(result, null, 2)}\n` : formatDiffReport(result, useColor),
+      );
       return 0;
     }
 
@@ -115,7 +162,9 @@ export async function runCli(
         },
         options,
       );
-      io.stdout(parsed.json ? `${JSON.stringify(result, null, 2)}\n` : formatPlanReport(result));
+      io.stdout(
+        parsed.json ? `${JSON.stringify(result, null, 2)}\n` : formatPlanReport(result, useColor),
+      );
       return 0;
     }
   } catch (err) {
